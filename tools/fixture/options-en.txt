@@ -1,0 +1,7 @@
+lang:en_us
+guiScale:2
+onboardAccessibility:false
+renderDistance:4
+simulationDistance:5
+enableVsync:true
+pauseOnLostFocus:false

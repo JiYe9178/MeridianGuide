@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins { id 'net.fabricmc.fabric-loom' version '1.19.7' }
 
 group = 'io.github.jiye9178'
@@ -6,6 +8,137 @@ version = mod_version
 def silkRepo = providers.gradleProperty('silkScrollRepo').orElse('../SilkScrollUI/build/local-maven')
 def meridianMods = providers.gradleProperty('meridianModsDir')
         .orElse('../经脉/.minecraft/versions/26.2-Fabric 0.20.1/mods')
+def cargo = providers.gradleProperty('guideCargo').orElse('cargo')
+def rustTarget = providers.gradleProperty('guideRustTarget').orElse('x86_64-pc-windows-msvc').get()
+if (!(rustTarget in ['x86_64-pc-windows-msvc', 'x86_64-pc-windows-gnu'])) {
+    throw new GradleException("Unsupported guide Rust target: ${rustTarget}")
+}
+def rustBuildDir = layout.buildDirectory.dir('rust').get().asFile
+def rustDll = new File(rustBuildDir, "${rustTarget}/release/meridian_guide_core.dll")
+def nativeSources = fileTree('native') { include 'Cargo.toml', 'Cargo.lock', 'src/**/*.rs' }
+def msvc = rustTarget.endsWith('-msvc')
+// Cargo gives encoded RUSTFLAGS highest priority. Replace both ambient forms for the release;
+// the GNU preview deliberately retains its existing linker and ambient flags.
+def staticCrtFlags = '-C\u001ftarget-feature=+crt-static'
+def configureCargo = { Exec task ->
+    task.inputs.property('rustTarget', rustTarget)
+    task.inputs.property('cargo', cargo)
+    if (msvc) {
+        task.inputs.property('staticCrtFlags', staticCrtFlags)
+        task.environment('RUSTFLAGS', '')
+        task.environment('CARGO_ENCODED_RUSTFLAGS', staticCrtFlags)
+    }
+    // Cargo, not Gradle, fingerprints the compiler and external Cargo configuration.
+    task.outputs.upToDateWhen { false }
+}
+
+def buildGuideNative = tasks.register('buildGuideNative', Exec) {
+    inputs.files(nativeSources, '.cargo/config.toml')
+    configureCargo(delegate)
+    outputs.file(rustDll)
+    commandLine cargo.get(), 'build', '--locked', '--manifest-path', 'native/Cargo.toml',
+            '--release', '--target', rustTarget, '--target-dir', rustBuildDir
+}
+
+def fixtures = ['wrong_abi', 'broken_render']
+tasks.register('guideNativeFixtures', Exec) {
+    inputs.files(nativeSources, '.cargo/config.toml', fixtures.collect { "native/examples/${it}.rs" })
+    configureCargo(delegate)
+    outputs.files(fixtures.collect { new File(rustBuildDir, "${rustTarget}/release/examples/${it}.dll") })
+    commandLine cargo.get(), 'build', '--locked', '--manifest-path', 'native/Cargo.toml', '--release',
+            '--target', rustTarget, '--target-dir', rustBuildDir
+    args(fixtures.collectMany { ['--example', it] })
+    mustRunAfter(buildGuideNative)
+}
+
+def verifier = file('tools/VerifyNativeDll.java')
+def verifyGuideNative = tasks.register('verifyGuideNative', Exec) {
+    dependsOn(buildGuideNative)
+    inputs.files(verifier, rustDll)
+    inputs.property('rustTarget', rustTarget)
+    executable(javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }.get().executablePath.asFile)
+    args(verifier, rustDll, rustTarget)
+}
+
+def noticeDir = layout.buildDirectory.dir("native-notices/${rustTarget}")
+def collectGuideNativeNotices = tasks.register('collectGuideNativeNotices') {
+    dependsOn(buildGuideNative)
+    inputs.files('native/Cargo.lock', 'native/Cargo.toml', '.cargo/config.toml', 'native/notices/NOTICE.txt')
+    inputs.property('rustTarget', rustTarget)
+    inputs.property('cargo', cargo)
+    outputs.dir(noticeDir)
+    // Registry and toolchain text files live outside the project. Refresh them each build.
+    outputs.upToDateWhen { false }
+    doLast {
+        def data = providers.exec {
+            commandLine cargo.get(), 'metadata', '--locked', '--offline', '--format-version', '1',
+                    '--filter-platform', rustTarget, '--manifest-path', 'native/Cargo.toml'
+        }.standardOutput.asText.get()
+        def meta = new JsonSlurper().parseText(data)
+        def active = meta.resolve.nodes.collect { it.id }.toSet()
+        def packages = meta.packages.findAll { it.source != null && active.contains(it.id) }
+        def versions = packages.collectEntries { [("${it.name}-${it.version}".toString()): it] }.sort()
+        if (versions.isEmpty() || versions.size() != packages.size()) {
+            throw new GradleException('Expected distinct third-party crates in locked Cargo metadata')
+        }
+        def crateDir = { pkg -> new File(pkg.manifest_path).parentFile }
+        def copyrightDocs = null
+        def cargoPath = new File(cargo.get())
+        def sibling = cargoPath.parentFile == null ? null : new File(cargoPath.parentFile, 'rustc.exe')
+        def rustcTool = System.getenv('RUSTC') ?: System.getenv('CARGO_BUILD_RUSTC') ?:
+                (sibling?.isFile() ? sibling.absolutePath : 'rustc')
+        try {
+            def sysroot = providers.exec { commandLine rustcTool, '--print', 'sysroot' }.standardOutput.asText.get().trim()
+            def candidate = new File(sysroot, 'share/doc/rust')
+            if (new File(candidate, 'COPYRIGHT-library.html').isFile() && new File(candidate, 'licenses').isDirectory()) {
+                copyrightDocs = candidate
+            }
+        } catch (Exception unavailable) {
+            logger.info('Could not find rustc stdlib notices: {}', unavailable.message)
+        }
+        if (copyrightDocs == null) {
+            logger.warn('Official Rust standard-library notices were not found in rustc sysroot; locked crate notices are still included.')
+        }
+
+        def output = noticeDir.get().asFile
+        project.sync { spec ->
+            spec.into(output)
+            spec.from('native/notices/NOTICE.txt')
+            versions.each { id, pkg ->
+                def texts = (crateDir(pkg).listFiles() ?: []).findAll {
+                    it.isFile() && it.name ==~ /(?i)(LICENSE|COPYRIGHT|NOTICE|COPYING|UNLICENSE)([-._].*)?/
+                }
+                if (pkg.license_file != null) {
+                    texts += crateDir(pkg).toPath().resolve(pkg.license_file).toFile()
+                }
+                // These two published crates omit full texts; see the source and attribution in NOTICE.txt.
+                if (id == 'cesu8-1.1.0') {
+                    def serde = packages.find { it.name == 'serde' }
+                    texts += new File(crateDir(serde), 'LICENSE-APACHE')
+                }
+                if (id == 'jni-sys-macros-0.4.1') {
+                    def jni = crateDir(versions['jni-sys-0.4.1'])
+                    texts += ['LICENSE-MIT', 'LICENSE-APACHE'].collect { new File(jni, it) }
+                }
+                if (!texts.any { it.name ==~ /(?i)(LICENSE|UNLICENSE|COPYING)([-._].*)?/ } ||
+                        texts.any { !it.isFile() || it.length() == 0 }) {
+                    throw new GradleException("No complete license files found for ${id}; update native notices")
+                }
+                spec.from(texts.unique()) { copy -> copy.into(id) }
+            }
+            if (copyrightDocs != null) {
+                spec.from(copyrightDocs) { copy ->
+                    copy.include('COPYRIGHT-library.html', 'licenses/**')
+                    copy.into('rust-stdlib')
+                }
+            }
+        }
+        new File(output, 'CRATES.txt').setText("Locked Cargo dependency notices for ${rustTarget}\n\n" +
+                versions.collect { id, pkg -> "${id}: ${pkg.license ?: pkg.license_file}" }.join('\n') + '\n', 'UTF-8')
+    }
+}
 
 repositories {
     mavenCentral()
@@ -49,8 +182,15 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('processResources') {
     inputs.property('version', version)
     filesMatching('fabric.mod.json') { expand(version: version) }
+    dependsOn(verifyGuideNative, collectGuideNativeNotices)
+    from(rustDll) { into 'natives/windows-x86_64' }
+    from(noticeDir) { into 'META-INF/licenses/meridian-guide-rust' }
 }
 tasks.named('test') { useJUnitPlatform() }
+if (rustTarget.endsWith('-gnu')) {
+    // A local validation artifact, not the default MSVC release.
+    tasks.named('jar') { archiveClassifier = 'gnu-preview' }
+}
 
 // 验收驱动独立打包，不进入经脉导书发布 JAR。
 sourceSets {

@@ -7,6 +7,7 @@ import io.github.silkscroll.ui.PageSpec;
 import io.github.silkscroll.ui.PageSpec.Snapshot;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -15,6 +16,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Overlay;
@@ -23,11 +25,14 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.renderer.state.gui.GuiTextRenderState;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.GameType;
@@ -40,9 +45,13 @@ import org.lwjgl.glfw.GLFW;
 /** Only installed in the isolated smoke client; uses normal game input and the live server projection. */
 public final class GuideSmoke implements ClientModInitializer {
     private final boolean multiplayer = Boolean.getBoolean("meridian.guide.smoke.multiplayer");
+    private final boolean english = Boolean.getBoolean("meridian.guide.smoke.english");
+    private final String nativeFailure = System.getProperty("meridian.guide.smoke.nativeFailure", "none");
     private int ticks, step, since, hintPhase;
     private boolean created, capturedToday, testedMeridians;
     private Screen guide;
+    private Screen failureNotice;
+    private Overlay testOverlay;
     private PageSpec spec;
     private String world;
     private PageSpec.Action staleInspect;
@@ -91,9 +100,13 @@ public final class GuideSmoke implements ClientModInitializer {
             capture = null;
         }
         Screen screen = client.gui.screen();
+        if (!nativeFailure.equals("none")) {
+            verifyNativeFailure(client, screen);
+            return;
+        }
         switch (step) {
             case 0 -> {
-                var id = Identifier.fromNamespaceAndPath("meridian_guide", "lang/zh_cn.json");
+                var id = Identifier.fromNamespaceAndPath("meridian_guide", english ? "lang/en_us.json" : "lang/zh_cn.json");
                 require(client.getResourceManager().getResource(id).isPresent(), "Fabric discovers guide resources");
                 if (screen != null && screen.getClass().getSimpleName().equals("OriginScreen")) {
                     press(screen, GLFW.GLFW_KEY_J);
@@ -102,6 +115,8 @@ public final class GuideSmoke implements ClientModInitializer {
                     client.gui.setScreen(null);
                     return;
                 }
+                if (hintPhase == 1) require(screen == null && client.gui.overlay() == testOverlay,
+                        "queued J must not open the guide underneath the active overlay");
                 if (screen != null) return;
                 if (!multiplayer && !verifyFirstHint(client)) return;
                 client.options.guiScale().set(2);
@@ -128,10 +143,13 @@ public final class GuideSmoke implements ClientModInitializer {
             }
             case 2 -> {
                 if (guide.width != 460 || guide.height != 320 || ticks - since < 14) return;
+                require(hasRow("scrolls", "scroll_items"), "Rust item IDs resolve to displayed game items");
                 screenshot(client, "cultivation-460x320");
                 advance();
             }
             case 3 -> {
+                select("mechanics");
+                require(hasRow("flow", "art_qi_journey"), "mechanics chapter contains its illustration");
                 select("world");
                 var loader = FabricLoader.getInstance();
                 require(hasRow("brew", "manual") == loader.isModLoaded("meridian_brewing"),
@@ -301,9 +319,11 @@ public final class GuideSmoke implements ClientModInitializer {
                 require(hud.isHidden(), "first-sync HUD starts hidden");
                 require(!guideHintActive(client), "first hint is not consumed while HUD is hidden");
                 hud.toggle();
-                client.gui.setOverlay(new Overlay() {
+                testOverlay = new Overlay() {
                     @Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float partialTick) {}
-                });
+                };
+                client.gui.setOverlay(testOverlay);
+                openGuide();
             }
             case 1 -> {
                 require(!guideHintActive(client), "first hint is not consumed while an overlay is open");
@@ -324,6 +344,112 @@ public final class GuideSmoke implements ClientModInitializer {
     }
 
     private static boolean guideHintActive(Minecraft client) {
+        return overlayHasKey(client, "meridian_guide.hint");
+    }
+
+    private void verifyNativeFailure(Minecraft client, Screen screen) {
+        if (screen != null && screen.getClass().getSimpleName().equals("OriginScreen")) {
+            client.gui.setScreen(null);
+            return;
+        }
+        if (client.gui.overlay() != null) return;
+        require(client.gui.hud.isHidden(), "fault notice is exercised with the F1 HUD hidden");
+        String reason = switch (nativeFailure) {
+            case "render", "abi" -> nativeFailure;
+            default -> "unavailable";
+        };
+        switch (step) {
+            case 0 -> {
+                require(screen == null, "native failures do not prevent entering the world");
+                client.options.guiScale().set(2);
+                size(client, 320, 240);
+                advance();
+            }
+            case 1 -> {
+                if (client.getWindow().getGuiScaledWidth() != 320
+                        || client.getWindow().getGuiScaledHeight() != 240) return;
+                require(screen == null, "native faults do not open a notice before the player presses J");
+                require(!guideHintActive(client), "the ordinary reminder cannot expire behind the hidden HUD");
+                openGuide();
+                advance();
+            }
+            case 2 -> {
+                if (nativeFailure.equals("render")) {
+                    grab(client);
+                    select("health");
+                }
+                failureNotice = client.gui.screen();
+                verifyFailureNotice(client, reason, failureNotice);
+                advance();
+            }
+            case 3 -> {
+                if (ticks - since < 70) return; // The old action bar disappears after 60 ticks.
+                require(screen == failureNotice, "notice persists until dismissed");
+                verifyFailureNotice(client, reason, screen);
+                press(screen, GLFW.GLFW_KEY_ESCAPE);
+                require(client.gui.screen() == null && client.player != null, "Escape returns to the world");
+                openGuide();
+                advance();
+            }
+            case 4 -> {
+                verifyFailureNotice(client, reason, screen);
+                var back = screen.children().stream().filter(Button.class::isInstance).findFirst().orElseThrow();
+                screen.setFocused(back);
+                press(screen, GLFW.GLFW_KEY_ENTER);
+                require(client.gui.screen() == null && client.player != null, "Back returns to the world");
+                System.out.println("MERIDIAN GUIDE NATIVE FAILURE SMOKE PASSED: " + nativeFailure);
+                step = 23;
+                client.stop();
+            }
+            default -> throw new IllegalStateException();
+        }
+    }
+
+    private void verifyFailureNotice(Minecraft client, String reason, Screen screen) {
+        require(screen != null && screen != guide, "native fault opens a visible notice instead of the failed guide");
+        require(screen.width == 320 && screen.height == 240, "fault notice uses the compact 320x240 viewport");
+        require(!screen.isPauseScreen(), "fault notice does not pause the world");
+        String key = "meridian_guide.native." + reason;
+        Component message = Component.translatable(key);
+        require(!message.getString().equals(key), "failure message is translated");
+        String expected = message.getString().replaceAll("\\s+", "");
+        var states = new GuiRenderState();
+        var extractor = new GuiGraphicsExtractor(client, states, 0, 0);
+        screen.extractRenderState(extractor, 0, 0, 0);
+        var body = new ArrayList<String>();
+        states.forEachText(state -> {
+            String line = extractedText(state).replaceAll("\\s+", "");
+            if (line.isEmpty() || !expected.contains(line)) return;
+            var rect = state.bounds();
+            require(rect != null && rect.left() >= 0 && rect.right() <= screen.width
+                    && rect.top() >= 0 && rect.bottom() <= screen.height, "diagnostic line fits on screen: " + line);
+            body.add(line);
+        });
+        // The title can also occur verbatim in the diagnostic (e.g. in Chinese).
+        require(String.join("", body).contains(expected), "draws the full localized diagnostic: " + key);
+        if (english) {
+            require(client.font.width(message) > screen.width && body.size() > 1,
+                    "long English diagnostic is actually wrapped");
+        }
+    }
+
+    private static String extractedText(GuiTextRenderState state) {
+        try {
+            var field = GuiTextRenderState.class.getDeclaredField("text");
+            field.setAccessible(true);
+            var text = (FormattedCharSequence) field.get(state);
+            var result = new StringBuilder();
+            text.accept((index, style, codePoint) -> {
+                result.appendCodePoint(codePoint);
+                return true;
+            });
+            return result.toString();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static boolean overlayHasKey(Minecraft client, String key) {
         try {
             var hud = client.gui.hud;
             var message = hud.getClass().getDeclaredField("overlayMessageString");
@@ -332,7 +458,7 @@ public final class GuideSmoke implements ClientModInitializer {
             duration.setAccessible(true);
             return duration.getInt(hud) > 0 && message.get(hud) instanceof Component component
                     && component.getContents() instanceof TranslatableContents translated
-                    && translated.getKey().equals("meridian_guide.hint");
+                    && translated.getKey().equals(key);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -358,7 +484,8 @@ public final class GuideSmoke implements ClientModInitializer {
     private void openGuide() { KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J)); }
     private void grab(Minecraft client) {
         guide = client.gui.screen();
-        require(guide != null && guide.getTitle().getString().contains("导书"), "J opens localized guide: " + guide);
+        String title = english ? "Meridian Guide" : "经脉导书";
+        require(guide != null && guide.getTitle().getString().equals(title), "J opens localized guide: " + guide);
         try {
             var field = guide.getClass().getDeclaredField("page");
             field.setAccessible(true);

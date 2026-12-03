@@ -1,4 +1,8 @@
 {
+  "meridian_guide.native.platform": "经脉导书 Rust 实验版仅支持 Windows x64。请换回 Java 版。",
+  "meridian_guide.native.unavailable": "经脉导书未能加载内置 Rust 库。请重新安装实验版，或换回 Java 版。",
+  "meridian_guide.native.abi": "经脉导书的 Rust 库版本不匹配。请换用完整发行包。",
+  "meridian_guide.native.render": "经脉导书无法生成页面，本次游戏已停用导书。可换回 Java 版。",
   "key.meridian_guide.open": "打开经脉导书",
   "key.category.meridian_guide.guide": "经脉导书",
   "meridian_guide.title": "经脉导书",

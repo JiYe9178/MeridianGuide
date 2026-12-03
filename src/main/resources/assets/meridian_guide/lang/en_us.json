@@ -1,4 +1,8 @@
 {
+  "meridian_guide.native.platform": "This Rust preview only supports Windows x64. Use the Java edition instead.",
+  "meridian_guide.native.unavailable": "The guide could not load its bundled Rust library. Reinstall the preview or use the Java edition.",
+  "meridian_guide.native.abi": "The guide's Rust library is incompatible. Reinstall the complete release JAR.",
+  "meridian_guide.native.render": "The guide could not build a page and is disabled for this session. You can return to the Java edition.",
   "key.meridian_guide.open": "Open the Meridian Guide",
   "key.category.meridian_guide.guide": "Meridian Guide",
   "meridian_guide.title": "Meridian Guide",

@@ -1,0 +1,26 @@
+Meridian Guide Rust native dependencies
+=======================================
+
+This directory accompanies the JNI DLL in this JAR. Each crate directory
+is named for the exact name and version resolved by the locked Cargo graph
+for the packaged Windows target. The per-target CRATES.txt lists them and
+their Cargo license expressions. Cargo build dependencies, proc macros,
+and platform import-library crates are included conservatively; inclusion
+does not mean their source or binary code is present in the DLL.
+
+License, copyright, and notice texts are copied as published in those
+crate packages. Two packages do not ship all their license texts:
+
+* cesu8 1.1.0: COPYRIGHT-RUST.txt is the crate's verbatim notice. The
+  crate's src/lib.rs also identifies copyright 2012-2014 The Rust Project
+  Developers and Eric Kidd. We use the Apache-2.0 option; the full license
+  reproduced here is the standard license from the locked serde crate.
+* jni-sys-macros 0.4.1: both license files from jni-sys 0.4.1 are byte-for-
+  byte identical to those in the macros package's shared source repository
+  at its published commit, jni-rs/jni-sys@64d77b7a5f119d7b55b4e2c169a4668067ff59e6.
+
+SilkScrollUI is a nested mod and carries its own notices separately.
+
+When available, rust-stdlib/ contains the official Rust standard library
+copyright and license files from the installed toolchain. This directory
+is not an exhaustive notice manifest for MSVC or GNU toolchain runtimes.

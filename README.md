@@ -1,17 +1,24 @@
-# 经脉导书
+# 经脉导书 · Rust 实验版
 
 Minecraft 26.2 的客户端玩家指南。进世界按 **J**（可在「控制 → 经脉导书」改键），翻阅今日指引、修炼入门、医疗与伤势、身体与真元、行走江湖。开卷提示每次启动最多出现一次，不会自动弹书。
 
-把 `meridian-guide-0.1.2.jar` 放到客户端 `mods`，替换旧版导书。导书已内置 SilkScrollUI 0.2.0，不用另装 UI 库。仍需要 Java 25、Fabric Loader 0.20.1 或更高、Fabric API、经脉进度客户端、经脉 UI 和 Inventory UI。保留现有经脉模组，专用服务器不用安装导书。导书不发网络包、不存玩家进度，也不会修炼、治疗或完成剧情。
+实验版只支持 Windows x64。把一个 `meridian-guide-0.2.0-rust.1*.jar` 放到客户端 `mods`，**不要安装 `-smoke.jar`**。Rust DLL 和 SilkScrollUI 0.2.0 均已内置，玩家不用装 Rust、单独的 DLL 或 UI 库。仍需要 Java 25、Fabric Loader 0.20.1 或更高、Fabric API、经脉进度客户端、经脉 UI 和 Inventory UI。
+
+与 Java 版 `0.1.2` 使用同一个模组 ID，二选一；要回退，只需把实验版 JAR 换回 `0.1.2`。专用服务器不用安装，导书不发网络包、不存玩家进度，也不更改玩法规则。JVM 会将 DLL 解包到游戏目录的 `.fabric/meridian-guide/`，不写入世界存档。在 Java 25 的默认设置下不需要改 JVM 参数；Java 可能记录 native access 警告。如果启动器显式禁用原生访问，需允许 `--enable-native-access=ALL-UNNAMED` 或改用 Java 版。
 
 按服务器已同步的权限推荐下一步。其中内观以原生入口为准，开脉要求以原生开脉卡为准。医疗页只显示八种明确的同步伤势效果；没有效果不代表没有内部伤势。炼药和村钟章节按客户端可选附属显示，多人服仍以服务端实际玩法为准。
 
 ## 构建
 
-先在 SilkScrollUI 工程发布 `0.2.0` 到其 `build/local-maven`。使用 Java 25，然后在导书目录运行：
+先在 SilkScrollUI 工程发布 `0.2.0` 到其 `build/local-maven`。安装 Java 25、Rust 1.91 或更高及 `x86_64-pc-windows-msvc` 标准库，并在有 MSVC C++ 工具和 Windows SDK 的环境中运行：
 
 ```powershell
+cargo test --locked --manifest-path native/Cargo.toml --target-dir build/rust
 .\gradlew.bat test build
 ```
 
-默认从相邻的 SilkScrollUI 本地 Maven 仓库解析 UI 库，且从现有「经脉」实例只读取得 Inventory UI 和进度客户端编译依赖。可用 `-PsilkScrollRepo=...` 和 `-PmeridianModsDir=...` 覆盖路径。输出在 `build/libs`，仅将 SilkScrollUI 作为 Fabric 嵌套模组打入导书 JAR。隔离客户端验证见 [验收](docs/acceptance.md)，缺图清单见 [图稿](docs/art-backlog.md)。
+Gradle 调用 Cargo 构建并打包 Rust DLL，同时把 SilkScrollUI 作为 Fabric 嵌套模组打入 JAR。Rust 依赖许可和版权声明随外层 JAR 打包，见 `META-INF/licenses/meridian-guide-rust/`。默认从相邻的 SilkScrollUI 本地 Maven 仓库解析 UI 库，从现有「经脉」实例只读取得 Java 编译依赖。可用 `-PsilkScrollRepo=...`、`-PmeridianModsDir=...` 和 `-PguideCargo=...` 覆盖路径。
+
+MSVC 构建固定使用静态 CRT 选项，不采纳外部的 `RUSTFLAGS` 或 `CARGO_ENCODED_RUSTFLAGS`。打包前会扫描实际 DLL 的 PE 导入表，拒绝动态 CRT 或未允许的 DLL。`-PguideRustTarget=x86_64-pc-windows-gnu` 可构建仅供本地验证的 `-gnu-preview.jar`；它允许引用 Windows 自带的 `msvcrt.dll`，不会覆盖默认 MSVC 发布包，也不能代替 MSVC 实机验证。
+
+Rust 根据只读快照决定推荐、伤势、页面内容与按钮；Java 注册按键、读取 Minecraft 状态、构造 `PageSpec`，并在点击时复核原生窗口权限。JNI 仅在书签或采样输入变化时收发 JSON，不参与逐帧渲染。隔离客户端验证见 [验收](docs/acceptance.md)。

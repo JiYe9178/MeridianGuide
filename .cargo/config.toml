@@ -1,0 +1,3 @@
+[target.x86_64-pc-windows-msvc]
+# The distributed DLL should not require a separate VC++ redistributable.
+rustflags = ["-C", "target-feature=+crt-static"]
