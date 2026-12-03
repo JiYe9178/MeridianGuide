@@ -1,4 +1,4 @@
-# 经脉导书验收
+# 玉佩老爷爷验收
 
 ## 自动测试与隔离客户端
 
@@ -8,7 +8,7 @@
 cargo test --locked --manifest-path native/Cargo.toml --target-dir build/rust
 .\gradlew.bat test build smokeJar guideNativeFixtures
 .\tools\Test-SmokeArtifact.ps1
-.\tools\Test-NativeRelease.ps1 -Jar build/libs/meridian-guide-0.2.0-rust.1.jar -Java "$env:JAVA_HOME/bin/java.exe"
+.\tools\Test-NativeRelease.ps1 -Jar build/libs/meridian-guide-0.2.0-rust.2.jar -Java "$env:JAVA_HOME/bin/java.exe"
 .\tools\Run-Smoke.ps1 -RunName integrated-new
 .\tools\Run-Smoke.ps1 -RunName integrated-minimal-en -MinimalClient -EnglishClient
 .\tools\Run-Smoke.ps1 -RunName missing-dll -NativeFailure missing
@@ -21,7 +21,7 @@ cargo test --locked --manifest-path native/Cargo.toml --target-dir build/rust
 
 用 `Test-NativeRelease.ps1` 检查成品中的许可声明和 DLL 导入表。检查 GNU 预览包时，传入对应 JAR 和 `-Target x86_64-pc-windows-gnu`；检查还会确认这份 GNU DLL 未被当作静态 CRT 的 MSVC 产物接受。
 
-启动前，脚本按 JAR 内的 Fabric 模组 ID、版本和 DLL 条目验包。可以用 `-GuideJar` 指向 Java 版 `0.1.2` 做反例：它必须在启动客户端之前被拒绝。正常用例须同时有游戏内成功标记、Fabric 加载了预期版本，以及 HotSpot 的 `native-libraries.log` 证明 `nativeAbiVersion` 和 `nativeRender` 来自同一份 DLL；解包的 DLL 必须与 JAR 中的 SHA-256 一致。
+启动前，脚本按 JAR 内的 Fabric 模组 ID、版本和 DLL 条目验包。可以用 `-GuideJar` 指向 Java 版 `0.1.3` 做反例：它必须在启动客户端之前被拒绝。正常用例须同时有游戏内成功标记、Fabric 加载了预期版本，以及 HotSpot 的 `native-libraries.log` 证明 `nativeAbiVersion` 和 `nativeRender` 来自同一份 DLL；解包的 DLL 必须与 JAR 中的 SHA-256 一致。
 
 故障测试只修改测试实例的 JAR 副本。缺少/损坏 DLL 或 ABI 不符时，玩家仍可进世界并按 J 查看提示；翻页时生成失败则关闭导书并提示。测试在隐藏 HUD、320×240 逻辑视口下检查提示换行、持续显示及键盘退出；不会影响正常的首次开卷提示。确认英文长提示时使用 `-EnglishClient`。
 

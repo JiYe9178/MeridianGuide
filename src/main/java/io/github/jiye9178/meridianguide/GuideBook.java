@@ -3,11 +3,15 @@ package io.github.jiye9178.meridianguide;
 import dev.kizuna.inventoryui.client.InventoryUiClient;
 import dev.kizuna.meridian.progression.client.ClientProgression;
 import io.github.silkscroll.ui.PageSpec;
+import io.github.silkscroll.ui.PageSpec.Action;
+import io.github.silkscroll.ui.PageSpec.Modal;
+import io.github.silkscroll.ui.PageSpec.Role;
 import io.github.silkscroll.ui.PageSpec.Snapshot;
 import io.github.silkscroll.ui.PageSpec.Status;
 import io.github.silkscroll.ui.PageSpec.StatusKind;
 import io.github.silkscroll.ui.ScrollUi;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -48,6 +52,7 @@ final class GuideBook {
     private final Screen screen;
     private Input state;
     private Snapshot snapshot;
+    private boolean loreOpen;
 
     GuideBook(Minecraft client, Content content, Consumer<Fault> faultHandler) {
         this.client = client;
@@ -93,16 +98,45 @@ final class GuideBook {
             fresh = withStatus(fresh, snapshot.status());
         }
         state = next;
-        snapshot = fresh;
+        snapshot = applyLore(fresh);
     }
 
     private void select(String page) {
         if (client.getConnection() != connection || client.gui.screen() != screen) return;
+        if (loreOpen) {
+            loreOpen = false;
+            if (snapshot != null && state != null && page.equals(state.page())) {
+                snapshot = applyLore(snapshot);
+                return;
+            }
+        }
         try {
             update(sample(page));
         } catch (Fault fault) {
             faultHandler.accept(fault);
         }
+    }
+
+    private void setLore(boolean open) {
+        if (client.getConnection() != connection || client.gui.screen() != screen || loreOpen == open) return;
+        loreOpen = open;
+        if (snapshot != null) snapshot = applyLore(snapshot);
+    }
+
+    private Snapshot applyLore(Snapshot base) {
+        var actions = new ArrayList<>(base.actions());
+        if ("today".equals(base.activeTab()) && actions.size() < 3
+                && actions.stream().noneMatch(entry -> "ask_pendant".equals(entry.id()))) {
+            actions.add(new Action("ask_pendant", text("action.ask_pendant"), Role.QUIET, true, () -> setLore(true)));
+        }
+        Modal modal = loreOpen && "today".equals(base.activeTab())
+                ? new Modal("pendant_lore", text("modal.pendant.title"), text("modal.pendant.body"),
+                        List.of(new Action("close_pendant", text("action.close_pendant"), Role.PRIMARY, true,
+                                () -> setLore(false))),
+                        () -> setLore(false))
+                : null;
+        return new Snapshot(base.tabs(), base.activeTab(), base.subtitle(), base.sections(),
+                List.copyOf(actions), base.status(), base.pending(), modal);
     }
 
     private Runnable action(String id) {
@@ -141,7 +175,7 @@ final class GuideBook {
     }
 
     private static Snapshot withStatus(Snapshot old, Status status) {
-        return new Snapshot(old.tabs(), old.activeTab(), old.subtitle(), old.sections(), old.actions(), status, false, null);
+        return new Snapshot(old.tabs(), old.activeTab(), old.subtitle(), old.sections(), old.actions(), status, false, old.modal());
     }
 
     private static ItemStack itemStack(String id) {

@@ -162,6 +162,31 @@ fn cultivation(p: &Progress) -> Vec<Section> {
     } else if !p.cultivation {
         branches.push(text("permission", "branch.need_notes"));
     }
+    let mut branch_segments: Vec<_> = [(p.inspection, "EARTH"), (p.middle_jiao, "INK")]
+        .into_iter()
+        .filter(|(unlocked, _)| p.ready && *unlocked)
+        .map(|(_, tone)| Segment {
+            fraction: 0.5,
+            tone,
+        })
+        .collect();
+    let branch_value = if p.ready {
+        count_label("gauge.milestones.value", branch_segments.len(), 2)
+    } else {
+        Label::new("gauge.milestones.waiting")
+    };
+    if branch_segments.is_empty() {
+        branch_segments.push(Segment {
+            fraction: 0.0,
+            tone: "EARTH",
+        });
+    }
+    branches.push(Row::Gauge {
+        id: "branches_meter",
+        label: Label::new("gauge.branches"),
+        value: branch_value,
+        segments: branch_segments,
+    });
     vec![
         section(
             "scrolls",

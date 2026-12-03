@@ -69,6 +69,13 @@ class NativeGuideTest {
                 }
             }
         }
+        for (String extra : List.of("native.platform", "native.unavailable", "native.abi", "native.render",
+                "title", "hint", "action.ask_pendant", "action.close_pendant",
+                "modal.pendant.title", "modal.pendant.body")) {
+            String key = "meridian_guide." + extra;
+            assertTrue(cn.has(key) && !cn.get(key).getAsString().isBlank(), key);
+            assertTrue(en.has(key) && !en.get(key).getAsString().isBlank(), key);
+        }
     }
 
     private static void assertLabels(JsonElement data, JsonObject lang) {

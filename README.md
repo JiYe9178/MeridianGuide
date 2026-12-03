@@ -1,10 +1,10 @@
-# 经脉导书 · Rust 实验版
+# 玉佩老爷爷 · Rust 实验版
 
-Minecraft 26.2 的客户端玩家指南。进世界按 **J**（可在「控制 → 经脉导书」改键），翻阅今日指引、修炼入门、医疗与伤势、身体与真元、行走江湖。开卷提示每次启动最多出现一次，不会自动弹书。
+Minecraft 26.2 的纯客户端「玉佩里的老爷爷」新人传音指引模组（模组 ID 仍为 `meridian_guide`）。进世界按 **J**（可在「控制 → 玉佩传音」改键），唤醒玉佩中的残魂前辈，查看今日指点、吐纳开脉、伤势诊脉、体魄真元与江湖问道，也可「轻叩玉佩」聆听前辈自述。开卷提示每次启动最多出现一次，不会自动弹书，也不会向背包塞入额外物品。
 
-实验版只支持 Windows x64。把一个 `meridian-guide-0.2.0-rust.1*.jar` 放到客户端 `mods`，**不要安装 `-smoke.jar`**。Rust DLL 和 SilkScrollUI 0.2.0 均已内置，玩家不用装 Rust、单独的 DLL 或 UI 库。仍需要 Java 25、Fabric Loader 0.20.1 或更高、Fabric API、经脉进度客户端、经脉 UI 和 Inventory UI。
+实验版只支持 Windows x64。把一个 `meridian-guide-0.2.0-rust.2*.jar` 放到客户端 `mods`，**不要安装 `-smoke.jar`**。Rust DLL 和 SilkScrollUI 0.2.0 均已内置，玩家不用装 Rust、单独的 DLL 或 UI 库。仍需要 Java 25、Fabric Loader 0.20.1 或更高、Fabric API、经脉进度客户端、经脉 UI 和 Inventory UI。
 
-与 Java 版 `0.1.2` 使用同一个模组 ID，二选一；要回退，只需把实验版 JAR 换回 `0.1.2`。专用服务器不用安装，导书不发网络包、不存玩家进度，也不更改玩法规则。JVM 会将 DLL 解包到游戏目录的 `.fabric/meridian-guide/`，不写入世界存档。在 Java 25 的默认设置下不需要改 JVM 参数；Java 可能记录 native access 警告。如果启动器显式禁用原生访问，需允许 `--enable-native-access=ALL-UNNAMED` 或改用 Java 版。
+与 Java 版 `0.1.3` 使用同一个模组 ID，二选一；要回退，只需把实验版 JAR 换回 `0.1.3`。专用服务器不用安装，模组不新增游戏内道具、不发网络包、不存玩家进度，也不更改玩法规则。JVM 会将 DLL 解包到游戏目录的 `.fabric/meridian-guide/`，不写入世界存档。在 Java 25 的默认设置下不需要改 JVM 参数；Java 可能记录 native access 警告。如果启动器显式禁用原生访问，需允许 `--enable-native-access=ALL-UNNAMED` 或改用 Java 版。
 
 按服务器已同步的权限推荐下一步。其中内观以原生入口为准，开脉要求以原生开脉卡为准。医疗页只显示八种明确的同步伤势效果；没有效果不代表没有内部伤势。炼药和村钟章节按客户端可选附属显示，多人服仍以服务端实际玩法为准。
 

@@ -31,6 +31,6 @@ function Assert-ArtifactRejected($ArtifactVersion, $ExpectedError) {
     }
 }
 
-Assert-ArtifactRejected '0.1.2' "Expected meridian_guide $version, found 'meridian_guide' '0.1.2'"
+Assert-ArtifactRejected '0.1.3' "Expected meridian_guide $version, found 'meridian_guide' '0.1.3'"
 Assert-ArtifactRejected $version 'Expected a packaged Rust DLL'
 Write-Output 'Smoke artifact checks passed (Java-only version and missing packaged DLL).'

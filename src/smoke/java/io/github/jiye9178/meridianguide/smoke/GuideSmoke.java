@@ -134,6 +134,13 @@ public final class GuideSmoke implements ClientModInitializer {
                     screenshot(client, "today-640x400");
                     return;
                 }
+                var ask = action("ask_pendant");
+                require(ask != null, "today offers ask_pendant");
+                ask.invoke().run();
+                require(snapshot().modal() != null && snapshot().modal().id().equals("pendant_lore"),
+                        "ask_pendant opens pendant lore modal");
+                snapshot().modal().actions().getFirst().invoke().run();
+                require(snapshot().modal() == null, "close_pendant dismisses pendant lore modal");
                 // The wide layout starts focus traversal at the first bookmark.
                 for (int i = 0; i < 2; ++i) press(guide, GLFW.GLFW_KEY_TAB);
                 press(guide, GLFW.GLFW_KEY_ENTER);
@@ -484,7 +491,7 @@ public final class GuideSmoke implements ClientModInitializer {
     private void openGuide() { KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J)); }
     private void grab(Minecraft client) {
         guide = client.gui.screen();
-        String title = english ? "Meridian Guide" : "经脉导书";
+        String title = english ? "Elder in the Pendant" : "玉佩老爷爷";
         require(guide != null && guide.getTitle().getString().equals(title), "J opens localized guide: " + guide);
         try {
             var field = guide.getClass().getDeclaredField("page");
