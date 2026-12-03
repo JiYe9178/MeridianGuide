@@ -1,0 +1,64 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.19.7' }
+
+group = 'io.github.jiye9178'
+version = mod_version
+
+def silkRepo = providers.gradleProperty('silkScrollRepo').orElse('../SilkScrollUI/build/local-maven')
+def meridianMods = providers.gradleProperty('meridianModsDir')
+        .orElse('../经脉/.minecraft/versions/26.2-Fabric 0.20.1/mods')
+
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = uri(silkRepo.get()) } }
+        filter { includeGroup('io.github.silkscroll') }
+    }
+}
+
+// 现有安装包只供编译，不解包、不嵌入、不改动；通过 Fabric 元数据验证实际安装。
+def installedMod = { String prefix ->
+    def candidates = fileTree(meridianMods.get()).matching {
+        include "${prefix}-*.jar"
+        exclude '*-sources.jar', '*-javadoc.jar'
+    }.files.findAll { it.name.substring(prefix.length() + 1) ==~ /[0-9].*\.jar/ }
+    if (candidates.size() != 1) {
+        throw new GradleException("Expected one ${prefix}-<version>.jar in ${meridianMods.get()}, found ${candidates.size()}")
+    }
+    files(candidates.first())
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    def silkScroll = "io.github.silkscroll:silk-scroll-ui:${silk_scroll_version}"
+    implementation silkScroll
+    include silkScroll // Fabric loads it as a nested mod with its original ID and resources.
+    compileOnly installedMod('kizuna-inventory-ui-framework')
+    compileOnly installedMod('kizuna-meridian-progression-addon-client')
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+tasks.named('processResources') {
+    inputs.property('version', version)
+    filesMatching('fabric.mod.json') { expand(version: version) }
+}
+tasks.named('test') { useJUnitPlatform() }
+
+// 验收驱动独立打包，不进入经脉导书发布 JAR。
+sourceSets {
+    smoke {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+}
+tasks.register('smokeJar', Jar) {
+    archiveClassifier = 'smoke'
+    from sourceSets.smoke.output
+}

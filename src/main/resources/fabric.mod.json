@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "meridian_guide",
+  "version": "${version}",
+  "name": "经脉导书",
+  "description": "经脉修炼下一步、医疗与伤势、身体与真元机制的客户端指引卷。",
+  "authors": ["JiYe9178"],
+  "icon": "assets/meridian_guide/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["io.github.jiye9178.meridianguide.GuideClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "=26.2",
+    "java": ">=25",
+    "fabric-api": "*",
+    "silk_scroll_ui": ">=0.2.0",
+    "meridian_progression_client": "*",
+    "kizuna_inventory_ui": "*",
+    "meridian_ui": "*"
+  },
+  "suggests": {
+    "meridian_vanilla_healing": "*",
+    "meridian_burden": "*",
+    "meridian_brewing": "*",
+    "meridian_story": "*"
+  }
+}

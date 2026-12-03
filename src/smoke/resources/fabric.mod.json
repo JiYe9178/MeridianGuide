@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "meridian_guide_smoke",
+  "version": "0.1.0",
+  "environment": "client",
+  "entrypoints": {"client": ["io.github.jiye9178.meridianguide.smoke.GuideSmoke"]},
+  "depends": {"meridian_guide": "*"}
+}
