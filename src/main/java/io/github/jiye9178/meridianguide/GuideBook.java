@@ -5,6 +5,7 @@ import dev.kizuna.meridian.progression.client.ClientProgression;
 import io.github.silkscroll.ui.PageSpec;
 import io.github.silkscroll.ui.PageSpec.Action;
 import io.github.silkscroll.ui.PageSpec.Cloth;
+import io.github.silkscroll.ui.PageSpec.Modal;
 import io.github.silkscroll.ui.PageSpec.Role;
 import io.github.silkscroll.ui.PageSpec.Snapshot;
 import io.github.silkscroll.ui.PageSpec.Status;
@@ -88,6 +89,7 @@ final class GuideBook {
     private View state;
     private Status receipt;
     private Snapshot snapshot;
+    private boolean loreOpen;
 
     GuideBook(Minecraft client, OptionalContent content) {
         this.client = client;
@@ -134,18 +136,30 @@ final class GuideBook {
     }
 
     private void select(Page key) {
-        if (key != page) {
+        if (key != page || loreOpen) {
             page = key;
+            loreOpen = false;
             receipt = null;
+            rebuild();
+        }
+    }
+
+    private void setLore(boolean open) {
+        if (loreOpen != open) {
+            loreOpen = open;
             rebuild();
         }
     }
 
     private void rebuild() {
         var waiting = state.progress().ready() ? null : new Status(text("state.waiting"), StatusKind.NOTE);
+        var modal = !loreOpen ? null : new Modal("pendant_lore", text("modal.pendant.title"),
+                text("modal.pendant.body"),
+                List.of(action("close_pendant", Role.PRIMARY, () -> setLore(false))),
+                () -> setLore(false));
         snapshot = new Snapshot(tabs, page.id, text("subtitle." + page.id),
                 GuidePages.sections(page, state, GuideBook::itemStack),
-                actions(), receipt == null ? waiting : receipt, false, null);
+                actions(), receipt == null ? waiting : receipt, false, modal);
     }
 
     private static ItemStack itemStack(String id) {
@@ -183,6 +197,9 @@ final class GuideBook {
         }
         if (progress.breathing() && result.size() < 2) {
             result.add(route(Route.BREATHE, Role.SECONDARY));
+        }
+        if (result.size() < 3) {
+            result.add(action("ask_pendant", Role.QUIET, () -> setLore(true)));
         }
         return List.copyOf(result);
     }

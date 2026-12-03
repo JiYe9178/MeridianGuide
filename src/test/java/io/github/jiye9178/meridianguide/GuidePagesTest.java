@@ -68,6 +68,14 @@ class GuidePagesTest {
         for (var tooltip : GuidePages.slotTooltips()) {
             assertTranslated(cn, tooltip);
         }
+        for (String extra : List.of("title", "hint", "state.waiting", "action.see_health", "action.see_cultivation",
+                "action.breathe", "action.meridians", "action.inspect", "action.ask_pendant", "action.close_pendant",
+                "modal.pendant.title", "modal.pendant.body", "blocked.breathe", "blocked.meridians",
+                "blocked.inspect", "tab.today", "tab.cultivation", "tab.health", "tab.mechanics", "tab.world",
+                "subtitle.today", "subtitle.cultivation", "subtitle.health", "subtitle.mechanics", "subtitle.world")) {
+            assertTranslated(cn, Component.translatable("meridian_guide." + extra));
+            assertTranslated(us, Component.translatable("meridian_guide." + extra));
+        }
     }
 
     private static void assertTranslated(JsonObject lang, Component text) {

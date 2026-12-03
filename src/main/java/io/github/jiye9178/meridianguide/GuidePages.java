@@ -108,6 +108,20 @@ final class GuidePages {
                 text("gauge.milestones.value", unlocked, 4), segments);
     }
 
+    private static Gauge branchGauge(GuideRules.Progress p) {
+        if (!p.ready()) {
+            return new Gauge("branches_meter", text("gauge.branches"), text("gauge.milestones.waiting"),
+                    List.of(new Segment(0, Tone.EARTH)));
+        }
+        int unlocked = (p.inspection() ? 1 : 0) + (p.middleJiao() ? 1 : 0);
+        var segments = new ArrayList<Segment>(2);
+        if (p.inspection()) segments.add(new Segment(0.5, Tone.EARTH));
+        if (p.middleJiao()) segments.add(new Segment(0.5, Tone.INK));
+        if (segments.isEmpty()) segments.add(new Segment(0, Tone.EARTH));
+        return new Gauge("branches_meter", text("gauge.branches"),
+                text("gauge.milestones.value", unlocked, 2), segments);
+    }
+
     private static List<Section> cultivation(GuideBook.View view, ItemLookup lookup) {
         var p = view.progress();
         var branches = new ArrayList<Row>();
@@ -118,6 +132,7 @@ final class GuidePages {
         } else if (!p.cultivation()) {
             branches.add(row("permission", "branch.need_notes"));
         }
+        branches.add(branchGauge(p));
         var scrolls = new ArrayList<Row>(List.of(
                 row("notes", "cultivation.notes"), row("gather", "cultivation.gather"), row("read", "cultivation.read")));
         addSlots(scrolls, "scroll_items", lookup, SCROLL_HINTS);
